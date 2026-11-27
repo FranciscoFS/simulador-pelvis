@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PelvisPlan · Simulador quirúrgico 3D / DRR</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e141a'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%232dd4bf' stroke-width='2.2'/%3E%3Ccircle cx='16' cy='16' r='3' fill='%232dd4bf'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body class="layout-2">
+  <noscript>
+    <div class="noscript-banner">Este visor necesita JavaScript y WebGL 2. Activa JavaScript o abre la página en Chrome o Edge de escritorio.</div>
+  </noscript>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="8"/>
+            <path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>
+            <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+          </svg>
+        </span>
+        <span class="brand-name">PelvisPlan</span>
+        <span class="brand-badge">TC Pelvis · 201 Óseo</span>
+      </div>
+      <div class="study-pill" id="study-pill">
+        <span class="status-dot loading" id="status-dot"></span>
+        <span id="study-pill-text">Cargando…</span>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div id="presets" class="segmented" role="group" aria-label="Proyecciones predefinidas">
+        <button type="button" data-a="0" data-e="0" title="AP (Tecla 1)">AP</button>
+        <button type="button" data-a="90" data-e="0" title="Lateral (Tecla 2)">Lateral</button>
+        <button type="button" data-a="0" data-e="25" title="Inlet 25° caudal (Tecla 3)">Inlet</button>
+        <button type="button" data-a="0" data-e="-40" title="Outlet 40° craneal (Tecla 4)">Outlet</button>
+      </div>
+      <button id="tare" type="button" class="tool-btn" title="Toma la vista actual como referencia AP (0° / 0°)">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <span>Tarar AP</span>
+      </button>
+      <button id="untare" type="button" class="tool-btn active-warn" hidden title="Volver a la AP DICOM original">
+        <span>Quitar tarado</span>
+      </button>
+      <button id="reset" type="button" class="tool-btn icon-only" title="Restablecer vista (Tecla R)" aria-label="Restablecer vista">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <div class="segmented layout-switch" role="group" aria-label="Distribución de vistas">
+        <button type="button" id="layout-2-btn" aria-pressed="true" title="2 vistas: Modelo 3D + Rx (Tecla M)">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="3.5" width="6.5" height="13" rx="1.2"/><rect x="11" y="3.5" width="6.5" height="13" rx="1.2"/></svg>
+          <span>2V</span>
+        </button>
+        <button type="button" id="layout-4-btn" aria-pressed="false" title="4 vistas: 3D + Rx + Cortes MPR (Tecla M)">
+          <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1"/><rect x="11" y="11" width="6.5" height="6.5" rx="1"/></svg>
+          <span>4V</span>
+        </button>
+      </div>
+
+      <button id="top-pick-entry" type="button" class="btn-primary" disabled title="Añadir túnel / tornillo (Tecla N)">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Añadir túnel</span>
+      </button>
+
+      <button id="download" type="button" class="tool-btn" disabled title="Exportar Rx virtual en PNG">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <span class="hide-sm">PNG</span>
+      </button>
+    </div>
+  </header>
+
+  <nav class="mobile-view-bar" id="mobile-view-bar" aria-label="Seleccionar vista activa">
+    <button type="button" data-mobile-pane="pane-model" aria-pressed="true">Modelo 3D</button>
+    <button type="button" data-mobile-pane="pane-rx" aria-pressed="false">Rx virtual</button>
+    <button type="button" data-mobile-pane="pane-mpr-axial" aria-pressed="false" disabled>Perpendicular</button>
+    <button type="button" data-mobile-pane="pane-mpr-long" aria-pressed="false" disabled>Longitudinal</button>
+  </nav>
+
+  <div class="shell">
+    <section class="viewport-area" aria-label="Estación de visualización">
+      <div class="picking-banner" id="picking-banner" hidden role="status">
+        <span class="pulse-dot"></span>
+        <span id="picking-banner-text">Haz clic sobre el hueso en Modelo 3D o Rx para fijar la entrada</span>
+        <button type="button" id="cancel-pick" class="chip-btn">Cancelar (Esc)</button>
+      </div>
+
+      <div class="views-grid" id="views-grid">
+        <article class="pane active-mobile" id="pane-model" data-pane="model">
+          <div class="pane-head">
+            <div class="pane-title">
+              <span class="pane-dot dot-3d"></span>
+              <h2>Modelo 3D</h2>
+              <span class="pane-meta">LPS · mm</span>
+            </div>
+            <button type="button" class="pane-max" data-max="pane-model" title="Maximizar / Restaurar vista" aria-label="Maximizar Modelo 3D">
+              <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg>
+            </button>
+          </div>
+          <div class="stage model">
+            <canvas id="model" aria-label="Modelo óseo tridimensional"></canvas>
+            <div class="side left"></div>
+            <div class="side right"></div>
+            <div class="hud-bottom-left">Arrastra para rotar · Rueda para zoom</div>
+          </div>
+        </article>
+
+        <article class="pane" id="pane-rx" data-pane="rx">
+          <div class="pane-head">
+            <div class="pane-title">
+              <span class="pane-dot dot-rx"></span>
+              <h2>Rx virtual</h2>
+              <span class="pane-meta" id="rx-label">AP · 0° / 0°</span>
+            </div>
+            <button type="button" class="pane-max" data-max="pane-rx" title="Maximizar / Restaurar vista" aria-label="Maximizar Rx virtual">
+              <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg>
+            </button>
+          </div>
+          <div class="stage xray">
+            <canvas id="rx" aria-label="Radiografía virtual de la TC"></canvas>
+            <div class="side left"></div>
+            <div class="side right"></div>
+            <div class="rx-loader" id="rx-loader">
+              <div class="loader-card">
+                <div class="loader-title" id="status" role="status">Cargando el estudio…</div>
+                <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+                <div class="loader-sub" id="loader-sub">El modelo 3D ya está interactivo mientras se prepara la TC.</div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="pane mpr-pane" id="pane-mpr-axial" data-pane="mpr-axial">
+          <div class="pane-head">
+            <div class="pane-title">
+              <span class="pane-dot dot-mpr"></span>
+              <h2>Corte perpendicular</h2>
+              <span class="pane-meta" id="mpr-depth-out">20 mm</span>
+            </div>
+            <button type="button" class="pane-max" data-max="pane-mpr-axial" title="Maximizar / Restaurar vista" aria-label="Maximizar corte perpendicular">
+              <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg>
+            </button>
+          </div>
+          <div class="stage mpr-stage">
+            <canvas id="mpr-axial" width="384" height="384" aria-label="Corte perpendicular al túnel"></canvas>
+            <div class="mpr-empty" id="mpr-empty-axial">Añade un túnel para ver el corte axial en su eje</div>
+            <div class="hud-bottom-left mpr-hint">Rueda: profundidad</div>
+          </div>
+        </article>
+
+        <article class="pane mpr-pane" id="pane-mpr-long" data-pane="mpr-long">
+          <div class="pane-head">
+            <div class="pane-title">
+              <span class="pane-dot dot-mpr"></span>
+              <h2>Corte longitudinal</h2>
+              <span class="pane-meta" id="mpr-offset-out">0 mm</span>
+            </div>
+            <button type="button" class="pane-max" data-max="pane-mpr-long" title="Maximizar / Restaurar vista" aria-label="Maximizar corte longitudinal">
+              <svg viewBox="0 0 20 20" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5"/></svg>
+            </button>
+          </div>
+          <div class="stage mpr-stage">
+            <canvas id="mpr-long" width="384" height="384" aria-label="Corte a lo largo del túnel"></canvas>
+            <div class="mpr-empty" id="mpr-empty-long">Añade un túnel para ver el perfil del tornillo</div>
+            <div class="hud-bottom-left mpr-hint">Rueda: desplazamiento</div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <aside class="inspector" aria-label="Inspector de herramientas">
+      <div class="inspector-tabs" role="tablist">
+        <button type="button" role="tab" id="tab-tunnels" aria-selected="true" aria-controls="panel-tunnels">
+          Túneles <span class="tab-count" id="tunnel-count-badge" hidden>0</span>
+        </button>
+        <button type="button" role="tab" id="tab-view" aria-selected="false" aria-controls="panel-view">
+          Vista
+        </button>
+        <button type="button" role="tab" id="tab-mpr" aria-selected="false" aria-controls="panel-mpr">
+          Cortes
+        </button>
+      </div>
+
+      <div class="inspector-body">
+        <!-- TAB: TÚNELES -->
+        <div class="tab-panel" id="panel-tunnels" role="tabpanel" aria-labelledby="tab-tunnels">
+          <div class="panel-actions-row">
+            <button id="pick-entry" type="button" class="btn-primary full" disabled>
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Añadir túnel</span>
+            </button>
+            <button id="undo-remove" type="button" class="tool-btn" hidden title="Restaurar último túnel eliminado">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+              <span>Deshacer</span>
+            </button>
+          </div>
+
+          <p class="status-note" id="tunnel-info" role="status">Elige una proyección, pulsa Añadir túnel y marca el punto de entrada sobre el hueso.</p>
+
+          <div class="empty-guide" id="empty-guide">
+            <div class="guide-step"><span>1</span><div><strong>Orienta la pelvis</strong><small>Usa AP, Lateral, Inlet, Outlet o arrastra las vistas.</small></div></div>
+            <div class="guide-step"><span>2</span><div><strong>Coloca el tornillo</strong><small>Pulsa <em>Añadir túnel</em> (o tecla <kbd>N</kbd>) y haz clic sobre el hueso en 3D o Rx.</small></div></div>
+            <div class="guide-step"><span>3</span><div><strong>Verifica contención</strong><small>Ajusta medidas, arrastra la punta cuadrada y revisa los cortes MPR integrados.</small></div></div>
+          </div>
+
+          <div id="tunnel-list" class="tunnel-cards" hidden></div>
+
+          <div id="tunnel-controls" class="control-stack" hidden>
+            <div class="card-section">
+              <div class="section-head">
+                <h3>Acciones del túnel activo</h3>
+              </div>
+              <div class="action-grid">
+                <button id="t-alinear" type="button" class="action-btn" title="Orienta el túnel paralelo al eje de la Rx actual">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+                  <span>Alinear vista</span>
+                </button>
+                <button id="move-entry" type="button" class="action-btn" hidden title="Cambiar punto de entrada manteniendo dirección">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>
+                  <span>Mover entrada</span>
+                </button>
+                <button id="remove-tunnel" type="button" class="action-btn danger" hidden title="Eliminar túnel activo">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+                  <span>Eliminar</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card-section">
+              <div class="section-head">
+                <h3>Geometría y orientación</h3>
+                <span class="hint-micro">Doble clic: reset</span>
+              </div>
+
+              <div class="control-row" data-reset="7.3">
+                <div class="control-top">
+                  <label for="t-diameter">Diámetro</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-for="t-diameter" data-dir="-1" aria-label="Reducir diámetro">−</button>
+                    <output id="t-diameter-out">7,3 mm</output>
+                    <button type="button" class="step-btn" data-for="t-diameter" data-dir="1" aria-label="Aumentar diámetro">+</button>
+                  </div>
+                </div>
+                <input id="t-diameter" type="range" min="2" max="14" value="7.3" step="0.1">
+              </div>
+
+              <div class="control-row" data-reset="30">
+                <div class="control-top">
+                  <label for="t-length">Longitud</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-for="t-length" data-dir="-1" aria-label="Reducir longitud">−</button>
+                    <output id="t-length-out">30 mm</output>
+                    <button type="button" class="step-btn" data-for="t-length" data-dir="1" aria-label="Aumentar longitud">+</button>
+                  </div>
+                </div>
+                <input id="t-length" type="range" min="1" max="200" value="30" step="0.5">
+              </div>
+
+              <div class="control-row" data-reset="0">
+                <div class="control-top">
+                  <label for="t-turn">Giro local</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-for="t-turn" data-dir="-1" aria-label="Reducir giro local">−</button>
+                    <output id="t-turn-out">0°</output>
+                    <button type="button" class="step-btn" data-for="t-turn" data-dir="1" aria-label="Aumentar giro local">+</button>
+                  </div>
+                </div>
+                <input id="t-turn" type="range" min="-89" max="89" value="0" step="0.5">
+              </div>
+
+              <div class="control-row" data-reset="0">
+                <div class="control-top">
+                  <label for="t-tilt">Elevación local</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-for="t-tilt" data-dir="-1" aria-label="Reducir elevación local">−</button>
+                    <output id="t-tilt-out">0°</output>
+                    <button type="button" class="step-btn" data-for="t-tilt" data-dir="1" aria-label="Aumentar elevación local">+</button>
+                  </div>
+                </div>
+                <input id="t-tilt" type="range" min="-89" max="89" value="0" step="0.5">
+              </div>
+
+              <label class="switch-row">
+                <span>Dibujar como tornillo</span>
+                <input id="t-screw" type="checkbox" class="switch-input">
+                <span class="switch-track" aria-hidden="true"></span>
+              </label>
+            </div>
+
+            <div class="tunnel-legend" id="tunnel-legend" hidden>
+              <span><i class="inside"></i>Dentro del hueso</span>
+              <span><i class="outside"></i>Superficie fuera del hueso</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: VISTA -->
+        <div class="tab-panel" id="panel-view" role="tabpanel" aria-labelledby="tab-view" hidden>
+          <div class="card-section">
+            <div class="section-head">
+              <h3>Ángulos de proyección</h3>
+              <span class="hint-micro">Doble clic: reset</span>
+            </div>
+
+            <p class="tare-banner" id="tare-note" hidden>Referencia tarada activa: los ángulos se miden desde tu AP personalizada.</p>
+
+            <div class="control-row" data-reset="0">
+              <div class="control-top">
+                <label for="az">Rotación axial</label>
+                <div class="stepper">
+                  <button type="button" class="step-btn" data-for="az" data-dir="-1" aria-label="Reducir rotación axial">−</button>
+                  <output id="az-out">0°</output>
+                  <button type="button" class="step-btn" data-for="az" data-dir="1" aria-label="Aumentar rotación axial">+</button>
+                </div>
+              </div>
+              <input id="az" type="range" min="-180" max="180" value="0">
+            </div>
+
+            <div class="control-row" data-reset="0">
+              <div class="control-top">
+                <label for="el">Inclinación del haz</label>
+                <div class="stepper">
+                  <button type="button" class="step-btn" data-for="el" data-dir="-1" aria-label="Reducir inclinación">−</button>
+                  <output id="el-out">0°</output>
+                  <button type="button" class="step-btn" data-for="el" data-dir="1" aria-label="Aumentar inclinación">+</button>
+                </div>
+              </div>
+              <input id="el" type="range" min="-85" max="85" value="0">
+            </div>
+
+            <div class="control-row" data-reset="100">
+              <div class="control-top">
+                <label for="zoom">Zoom</label>
+                <div class="stepper">
+                  <button type="button" class="step-btn" data-for="zoom" data-dir="-5" aria-label="Alejar">−</button>
+                  <output id="zoom-out">100 %</output>
+                  <button type="button" class="step-btn" data-for="zoom" data-dir="5" aria-label="Acercar">+</button>
+                </div>
+              </div>
+              <input id="zoom" type="range" min="65" max="220" value="100">
+            </div>
+          </div>
+
+          <div class="card-section">
+            <div class="section-head">
+              <h3>Anatomía 3D</h3>
+            </div>
+
+            <label class="switch-row">
+              <span class="layer-name"><i class="sw left-bone"></i>Coxal izquierdo</span>
+              <input type="checkbox" data-mesh="hip_left" checked class="switch-input">
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+            <label class="switch-row">
+              <span class="layer-name"><i class="sw right-bone"></i>Coxal derecho</span>
+              <input type="checkbox" data-mesh="hip_right" checked class="switch-input">
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+            <label class="switch-row">
+              <span class="layer-name"><i class="sw sacrum"></i>Sacro con S1</span>
+              <input type="checkbox" data-mesh="sacro_completo" checked class="switch-input">
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+
+            <div class="control-row" data-reset="0">
+              <div class="control-top">
+                <label for="transparency">Transparencia ósea</label>
+                <div class="stepper">
+                  <button type="button" class="step-btn" data-for="transparency" data-dir="-5" aria-label="Menos transparencia">−</button>
+                  <output id="transparency-out" for="transparency">0 %</output>
+                  <button type="button" class="step-btn" data-for="transparency" data-dir="5" aria-label="Más transparencia">+</button>
+                </div>
+              </div>
+              <input id="transparency" type="range" min="0" max="100" step="1" value="0">
+            </div>
+          </div>
+
+          <div class="card-section">
+            <div class="section-head">
+              <h3>Imagen radiográfica (DRR)</h3>
+            </div>
+
+            <div class="control-row" data-reset="100">
+              <div class="control-top">
+                <label for="contrast">Contraste</label>
+                <div class="stepper">
+                  <button type="button" class="step-btn" data-for="contrast" data-dir="-5" aria-label="Menos contraste">−</button>
+                  <output id="contrast-out">100 %</output>
+                  <button type="button" class="step-btn" data-for="contrast" data-dir="5" aria-label="Más contraste">+</button>
+                </div>
+              </div>
+              <input id="contrast" type="range" min="60" max="185" value="100">
+            </div>
+
+            <label class="switch-row">
+              <span>Realce local de contraste</span>
+              <input id="enhance" type="checkbox" checked class="switch-input">
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB: CORTES MPR -->
+        <div class="tab-panel" id="panel-mpr" role="tabpanel" aria-labelledby="tab-mpr" hidden>
+          <div class="card-section" id="mpr-panel">
+            <div class="section-head">
+              <h3>Cortes en el eje del túnel</h3>
+              <span class="hint-micro">Ventana ósea</span>
+            </div>
+            <p class="status-note" id="mpr-info">Reforma oblicua en GPU (−800 a 1600 HU) sobre el túnel activo.</p>
+
+            <div id="mpr-controls-wrap">
+              <div class="control-row" data-reset="20">
+                <div class="control-top">
+                  <label for="mpr-depth">Profundidad</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-for="mpr-depth" data-dir="-1" aria-label="Reducir profundidad">−</button>
+                    <output id="mpr-depth-value">20 mm</output>
+                    <button type="button" class="step-btn" data-for="mpr-depth" data-dir="1" aria-label="Aumentar profundidad">+</button>
+                  </div>
+                </div>
+                <input id="mpr-depth" type="range" min="0" max="150" value="20" step="0.5">
+              </div>
+
+              <div class="control-row" data-reset="0">
+                <div class="control-top">
+                  <label for="mpr-offset">Desplazamiento</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-for="mpr-offset" data-dir="-1" aria-label="Reducir desplazamiento">−</button>
+                    <output id="mpr-offset-value">0 mm</output>
+                    <button type="button" class="step-btn" data-for="mpr-offset" data-dir="1" aria-label="Aumentar desplazamiento">+</button>
+                  </div>
+                </div>
+                <input id="mpr-offset" type="range" min="-40" max="40" value="0" step="0.5">
+              </div>
+
+              <div class="control-row" data-reset="80">
+                <div class="control-top">
+                  <label for="mpr-field">Campo (FOV)</label>
+                  <div class="stepper">
+                    <button type="button" class="step-btn" data-for="mpr-field" data-dir="-5" aria-label="Reducir campo">−</button>
+                    <output id="mpr-field-value">80 mm</output>
+                    <button type="button" class="step-btn" data-for="mpr-field" data-dir="5" aria-label="Aumentar campo">+</button>
+                  </div>
+                </div>
+                <input id="mpr-field" type="range" min="40" max="160" value="80" step="5">
+              </div>
+
+              <button type="button" id="show-cuts" class="action-btn full-btn">
+                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1"/><rect x="11" y="11" width="6.5" height="6.5" rx="1"/></svg>
+                <span>Mostrar grilla de 4 vistas</span>
+              </button>
+            </div>
+          </div>
+          <p class="tip-box">Consejo: usa la <strong>rueda del ratón</strong> directamente sobre el corte perpendicular o longitudinal para desplazarte por los planos.</p>
+        </div>
+      </div>
+
+      <footer class="inspector-footer">
+        <span><kbd>1–4</kbd> Vistas</span>
+        <span><kbd>N</kbd> Túnel</span>
+        <span><kbd>M</kbd> 2V/4V</span>
+        <span><kbd>R</kbd> Reset</span>
+      </footer>
+    </aside>
+  </div>
+
+  <script type="module" src="visor.js"></script>
+</body>
+</html>
